@@ -105,6 +105,10 @@ ATTACH_MENU_POLLS = 1200
 # Polls (``state``, POLL_FRAMES apart) the attach gives the game's reply under autoplay, where nobody moves the game: a
 # reply that has not come by then never will (a screen the mod writes no state at), and the run ends saying so.
 ATTACH_POLLS = 300
+# While an act changes, CardCrawlGame clears its dungeon and only later builds the next one. In that gap
+# CommunicationMod answers `in_game=false` with no state. Under the human's hand, wait this many seconds for the
+# next act before believing that they left the run (the game must not be closed at the Boss chest's Proceed).
+ACT_CHANGE_GRACE = 3.0
 # The result's ``why`` (class ``attach``) when a resumed save opens where the engine's reader cannot take the game's state
 # (an event's dialog of a class or page it does not rebuild yet) and nobody is there to play it.
 # The job's ``resume`` keys the result repeats (``resumed``): no path (launch prints the result).
@@ -415,6 +419,23 @@ def left_floor(msg: dict, floor) -> bool:
     another floor (a room clicked in the game window). Another screen on the same floor (the deck
     view, the settings) is not: the hold waits for the map."""
     return not msg.get("in_game", True) or (msg.get("game_state") or {}).get("floor") != floor
+
+
+def await_after_act_change(nxt: dict | None, poll_next, *, limit: float = ACT_CHANGE_GRACE,
+                           clock=time.monotonic) -> dict | None:
+    """Poll through CommunicationMod's ``in_game=false`` gap while the next act is built.
+
+    Leaving the Boss chest for the next act clears ``CardCrawlGame.dungeon`` briefly. CommunicationMod then answers
+    with ``in_game=false`` and no ``game_state``. In the human pause loop that looked like the player had left the run,
+    so the agent returned a manual result and launch closed the game just as the next act's map finished generating.
+    Poll again for at most ``limit`` seconds; a real return to the main menu stays out of the run and is still reported
+    after the grace period.
+    """
+    deadline = clock() + limit
+    while (nxt is not None and "error" not in nxt and "game_state" not in nxt
+           and nxt.get("in_game") is False and clock() < deadline):
+        nxt = poll_next()
+    return nxt
 
 
 def hold_for_portal(link: Link, msg: dict, t_run: float, fps: int) -> tuple[dict | None, float]:
@@ -1796,6 +1817,7 @@ def _play(job, link, sh, choose, taker, hud, out, steps, full, final_act, predic
                 nxt = nxt if nxt is None else getattr(link, "drain", lambda m: m)(nxt)
             else:
                 nxt = poll(lost_frames())  # (lost: the recovery's poll, which a mod of version 21 always answers)
+            nxt = await_after_act_change(nxt, lambda: poll(POLL_FRAMES))
             if nxt is None:
                 return report("the game closed stdin")
             if "error" in nxt or not nxt.get("in_game", True) or "game_state" not in nxt:

@@ -87,6 +87,10 @@ GAME_JSON_OPTIONAL = ("bridge_mod", "launcher", "game_dir", "rngfix")
 # ``betaPreferences``, every other build's (Steam's) ``preferences``. `prepare` writes the pinned profile into both, so
 # whichever build runs reads it (a Steam build given only the GOG directory starts from a fresh, locked profile).
 PREFS_DIRS = ("betaPreferences", "preferences")
+# The game's UI language is isolated from the player's profile. Default to Simplified
+# Chinese here; SELFSTS_LANGUAGE (for example ENG) overrides it for a launch.
+DEFAULT_LANGUAGE = "ZHS"
+LANGUAGE = ("STSGameplaySettings", "LANGUAGE")
 # The prefs that make `Settings.setFinalActAvailability` true (module docs): every class's first win.
 FINAL_ACT_PREFS = {"IRONCLAD_WIN": "true", "THE_SILENT_WIN": "true", "DEFECT_WIN": "true"}
 # The game's screen shake (``STSGameplaySettings``' "Screen Shake", J:core/Settings.java:385; on in the pinned profile, as
@@ -393,11 +397,14 @@ def pinned_profile(profile_dir: Path) -> dict:
     return profile
 
 
-def profile_prefs(profile: dict, final_act: bool, screen_shake: bool = False) -> dict[str, dict[str, str]]:
+def profile_prefs(profile: dict, final_act: bool, screen_shake: bool = False,
+                  language: str | None = None) -> dict[str, dict[str, str]]:
     """The pref files to write (name -> entries, as strings): the pinned profile's, with the final
     act's overlay on ``STSPlayer`` when ``final_act`` (module docs), and the game's screen shake on only with
-    ``screen_shake`` (`SCREEN_SHAKE`; the profile's pin stays on the base file, as for the final act)."""
+    ``screen_shake`` (`SCREEN_SHAKE`; the profile's pin stays on the base file, as for the final act).
+    ``language`` overrides the pinned gameplay language without changing the pinned profile."""
     prefs = {name: {k: str(v) for k, v in entries.items()} for name, entries in profile["prefs"].items()}
+    language = language or os.environ.get("SELFSTS_LANGUAGE") or DEFAULT_LANGUAGE
     if final_act:
         clash = {k: prefs["STSPlayer"][k] for k in FINAL_ACT_PREFS if k in prefs["STSPlayer"]}
         if clash:
@@ -405,6 +412,8 @@ def profile_prefs(profile: dict, final_act: bool, screen_shake: bool = False) ->
         prefs["STSPlayer"] = {**prefs["STSPlayer"], **FINAL_ACT_PREFS}
     name, key = SCREEN_SHAKE
     prefs[name] = {**prefs[name], key: "true" if screen_shake else "false"}
+    name, key = LANGUAGE
+    prefs[name] = {**prefs[name], key: language}
     return prefs
 
 
