@@ -37,6 +37,20 @@ This copy carries its own Python 3.13 runtime in `runtime\python` (numpy and the
 
 If `game.json` still names a Slay the Spire install from another computer, the first launch lists the missing paths, tries to find a Steam/GOG install automatically, and asks you to confirm or enter the folder that contains `desktop-1.0.jar`. If the three mod jars are not found in the game's `mods` or Steam Workshop folders, it asks for their folder too. Enter `q` to cancel; a complete answer is saved to `game.json` and later launches do not ask again. The runtime uses the Python packages inside the project only. On a drive without 8.3 short names, keep the project folder path free of spaces (CommunicationMod splits its agent command at spaces).
 
+### Windows Fluent 启动器
+
+This fork also ships a Slay-the-Spire-styled Fluent launcher for Windows:
+
+```text
+launch-gui.cmd
+```
+
+It covers all launch options of this project — ascension, seed, delay, resume, search, history-route
+UI, advanced toggles and environment paths — and validates them before starting the real game.
+See [launcher/README.md](launcher/README.md) for the page-by-page guide and screenshots.
+The Fluent widgets are loaded from the project-local `launcher_libs/`; run `setup-launcher.cmd` once
+if that folder is missing.
+
 ## Keyboard Shortcuts
 - `L`: toggle the log panel
 - `C`: toggle the deck panel

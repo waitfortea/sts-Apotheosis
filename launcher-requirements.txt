@@ -1,0 +1,2 @@
+# PyQt-Fluent-Widgets' PyQt6 edition, installed into launcher_libs/ by setup-launcher.cmd
+PyQt6-Fluent-Widgets==1.11.3

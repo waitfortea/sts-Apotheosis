@@ -17,3 +17,8 @@ engine/python/sts_env/_native*.pyd
 /engine/dist/
 # The search's checkpoints, downloaded from the Releases page (README.md).
 /models/torch/*.pt
+
+# Fluent launcher: its installed Qt libraries, user settings and run logs are local.
+/launcher_libs/
+/launcher_config.json
+/launcher_logs/
