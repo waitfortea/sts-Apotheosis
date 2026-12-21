@@ -9,6 +9,8 @@ Only those files are read; they are never changed. Apotheosis currently
 supports the Ironclad, so other characters and non-standard (daily, trial or
 endless) records are hidden. A run's numeric ``seed_played`` is rendered with
 the game's own SeedHelper encoding, which is what ``play --seed`` accepts.
+The selected record's ``path_taken`` is passed to play as ``--history-route``,
+so the game's map draws that run's route (the bridge mod's version 25).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ CHARACTER_NAME = "铁甲战士"
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 50
 # These belong to the history launcher (or would make it ignore the chosen seed).
-RESERVED_PLAY_OPTIONS = ("--seed", "--seed-long", "--ascension", "--resume", "--resume-save")
+RESERVED_PLAY_OPTIONS = ("--seed", "--seed-long", "--ascension", "--resume", "--resume-save", "--history-route")
 
 
 @dataclass(frozen=True)
@@ -170,7 +172,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="python -m sts_bridge.run_history",
         description="查找主机上最近的《杀戮尖塔》铁甲战士对局种子，并选择一条启动 Apotheosis。",
         epilog=("不带参数时进入交互选择。--choice 选择编号（1 起），--ascension 覆盖原局进阶；"
-                "其余无法识别的参数原样传给 play.cmd，例如 --act1、--window 1600x900。"),
+                "地图上会显示所选对局的历史路线。其余无法识别的参数原样传给 play.cmd，例如 --act1、--window 1600x900。"),
     )
     ap.add_argument("--list", action="store_true", help="只列出历史对局，不启动游戏")
     ap.add_argument("--limit", type=_limit_argument, default=DEFAULT_LIMIT, metavar="N",
@@ -181,6 +183,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--game", type=Path, metavar="DIR",
                     help="原版游戏目录（含 runs 子目录）；省略时使用 game.json 配置的游戏")
     args, play_args = ap.parse_known_args(argv)
+    # The examples use ``--`` to separate play's own options; argparse keeps that marker among the unknown options,
+    # and launch does not know it.
+    play_args = [a for a in play_args if a != "--"]
 
     reserved = _reserved_options(play_args)
     if reserved:
@@ -191,6 +196,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.game is not None:
         game_dir = args.game.expanduser().resolve()
     else:
+        # A copied project's game.json still names the old computer's paths.  Find or ask for this computer's
+        # installation before looking for its run-history folder (the game's own --game argument keeps its old
+        # meaning, to point at a separate native runs folder).
+        from . import bootstrap
+
+        if not bootstrap.ensure_game_config():
+            return 2
         try:
             game_dir = gamedir.game_files().game_jar.parent
         except SystemExit as error:
@@ -239,8 +251,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(f"\n已选择 [{choice}]：{selected.when}，进阶 A{selected.ascension}，种子 {selected.seed}（{selected.result}）")
     print(f"Apotheosis 正在启动：种子 {selected.seed}，进阶 {ascension}（默认简体中文）...")
+    print("游戏地图会用橙色标出这一局的历史路线（同一种子的地图节点；同类型节点不唯一时会画出所有可能分支）。")
     from . import play
-    return play.main(["--seed", selected.seed, "--ascension", str(ascension), *play_args])
+    return play.main(["--seed", selected.seed, "--ascension", str(ascension), "--history-route", str(selected.path),
+                      *play_args])
 
 
 if __name__ == "__main__":

@@ -97,9 +97,13 @@ public class RngStatePatch {
    * written by build.sh) so that the launcher can tell an older jar before the game starts (2026-12-09). 24 a reward
    * screen's cancel button as CommunicationMod's cancel command ({@link RewardCancelPatch}: offered as {@code skip}
    * where the screen shows the button, taken by clicking it; CommunicationMod 1.2.1 as released never offers it there,
-   * its later builds do; public issue #13, Apotheosis PR #15; 2026-12-14).
+   * its later builds do; public issue #13, Apotheosis PR #15; 2026-12-14). 25 the selected historical run's route
+   * drawn over the current act's map ({@link HistoryRoute}: read from the {@code .run} record named by
+   * {@code -Dselfsts.history.route}; render-only, independent of the HUD port; 2026-12-17). 26 the advisor panel's
+   * {@code You play} / {@code Autoplay} title is a mouse button ({@link HudOverlay#receivePreUpdate}: toggles
+   * {@link Advisor#autoplay} and consumes the click before the game's controls see it; 2026-12-20).
    */
-  public static final int VERSION = 24;
+  public static final int VERSION = 26;
 
   public static java.util.HashMap<String, Object> Postfix(java.util.HashMap<String, Object> __result) {
     // The recovery's side value shop_seen: the shop screen is looked for at every message built, as at every

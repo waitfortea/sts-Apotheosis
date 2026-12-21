@@ -59,7 +59,8 @@ import java.util.List;
  * RngStatePatch} reports it as {@code selfsts.autoplay} on every message. The mod only says so: the agent stops sending
  * commands when it reads false, and follows the human's clicks from the states CommunicationMod reports. The key is
  * read only in a run and only once the agent has sent an advisor payload (an agent that knows nothing of the advisor
- * never sees the flag move).
+ * never sees the flag move). Since version 26 the title's {@code You play} / {@code Autoplay} segment is also a mouse
+ * button: {@link HudOverlay#receivePreUpdate} calls {@link #toggleAutoplay} and consumes the click and its release.
  *
  * <p><b>The recommendation.</b> The agent sends, on the overlay's port ({@link HudOverlay}), {@code {"adv": {"seq",
  * "auto", "lost", "screen", "floor", "hand", "marks": [{"cmd", "p", "uuid", "win"}], "lines", "style"}}}: each mark is the
@@ -90,7 +91,7 @@ import java.util.List;
  *
  * <p><b>The autoplay's delay</b> (version 22; python/sts_bridge/advisor.py's Pace): {@link #delay}, the seconds the
  * agent waits between the network's actions, adopted from the first payload that carries one ({@code delay}: the
- * launch's {@code --delay}, 0 by default), then stepped along {@link #DELAYS} by {@code [} (slower) and {@code ]}
+ * launch's {@code --delay}, 1 by default), then stepped along {@link #DELAYS} by {@code [} (slower) and {@code ]}
  * (faster), shown in the panel's title and reported on every message as {@code selfsts.delay} once adopted. The mod
  * only says: the agent waits.
  *
@@ -104,8 +105,13 @@ public final class Advisor implements PostUpdateSubscriber, OnCardUseSubscriber 
   static final int MAX_MARKS = 8;
   static final float FADE_SECONDS = 0.22F;
 
-  /** Who plays: the agent (true) or the human (false). Written by the hotkey alone, on the game's thread. */
+  /** Who plays: the agent (true) or the human (false). Written by P and the mode button, on the game's thread. */
   public static volatile boolean autoplay = !"off".equalsIgnoreCase(System.getProperty(AUTOPLAY_PROPERTY, "on"));
+
+  /** Flip who plays, on the game's thread: the P key and the panel's mode button both come here. */
+  static void toggleAutoplay() {
+    autoplay = !autoplay;
+  }
   private static int key = Input.Keys.P;
   static String keyName = "P";
   /** The log panel's key ({@link LogPanel}; {@code -Dselfsts.log.key}, default {@code L}) and whether it is shown. */
@@ -435,9 +441,10 @@ public final class Advisor implements PostUpdateSubscriber, OnCardUseSubscriber 
     }
     List<HudOverlay.Line> out = new ArrayList<>();
     HudOverlay.Line title = new HudOverlay.Line();
+    title.modeButton = true;  // (its first segment is the mouse button; HudOverlay.drawModeButton)
     title.texts.add(autoplay ? "Autoplay" : "You play");
     title.colors.add(autoplay ? "title" : "adv");
-    title.texts.add("   " + keyName + (autoplay ? ": take over" : ": autoplay"));
+    title.texts.add("    click / " + keyName + ": switch");
     title.colors.add("dim");
     float d = delay;
     if (d >= 0.0F) {
@@ -487,7 +494,7 @@ public final class Advisor implements PostUpdateSubscriber, OnCardUseSubscriber 
       boolean inRun = CardCrawlGame.mode == CardCrawlGame.GameMode.GAMEPLAY && AbstractDungeon.player != null
           && CardCrawlGame.dungeon != null && AbstractDungeon.currMapNode != null;
       if (inRun && live() && Gdx.input.isKeyJustPressed(key)) {
-        autoplay = !autoplay;
+        toggleAutoplay();
       }
       if (inRun && live() && Gdx.input.isKeyJustPressed(logKey)) {
         logShown = !logShown;

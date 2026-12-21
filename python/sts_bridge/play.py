@@ -1,5 +1,6 @@
-"""``./play`` (``play.cmd`` on Windows): the network plays a whole Ascension 20 run in the real game, Neow to the Heart
-with the three keys, on a random seed.
+"""``./play`` (``play.cmd`` on Windows): starts a whole Ascension 20 run in the real game on a random seed, with you
+playing by default (Your play; the network advises) and the network taking over on P. Pass ``--autoplay`` to let the
+network play from the start.
 
     uv run python -m sts_bridge.play [launch's options]
 
@@ -41,7 +42,8 @@ def resumes(argv: list[str]) -> bool:
 def launch_argv(argv: list[str], rng: random.Random | None = None) -> list[str]:
     """`sts_bridge.launch`'s arguments for ``./play ARGV``: the network at Ascension 20, a random seed (a positive
     63-bit long, as the game's own) unless ``argv`` names one, then ``argv``; a resumed run (`resumes`) the network
-    alone, its seed and ascension being its save's."""
+    alone, its seed and ascension being its save's. `launch` now starts with the human playing unless ``--autoplay``
+    is in ``argv``."""
     if resumes(argv):
         return ["--policy", "net", *argv]
     seed = [] if has_seed(argv) else ["--seed-long", str((rng or random.SystemRandom()).getrandbits(63) or 1)]

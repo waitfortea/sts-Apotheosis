@@ -1,17 +1,18 @@
 @echo off
+chcp 65001 >nul
 setlocal
-rem play [options]: the network plays a whole Ascension 20 run in the real game on a random seed (README.md "Playing";
-rem play --help lists the options). Needs "uv run python setup_game.py" first.
+rem play [options]: start a run of the real game (README.md "Playing"; play --help lists the options).
+rem This folder carries its own Python runtime; no host Python, uv or virtualenv is used.
 rem (-X utf8: the run's table and logs are UTF-8; one Python process, so Ctrl+C closes the game cleanly.)
-rem A prepared virtualenv is used directly, so this works on a machine without uv on PATH; uv is the fallback.
 set "OMP_NUM_THREADS=1"
 set "OPENBLAS_NUM_THREADS=1"
 set "MKL_NUM_THREADS=1"
-set "PY=%~dp0.venv\Scripts\python.exe"
-if not exist "%PY%" goto use_uv
-"%PY%" -X utf8 -m sts_bridge.play %*
+set "PY=%~dp0runtime\python\python.exe"
+if not exist "%PY%" goto no_runtime
+"%PY%" -I -X utf8 -m sts_bridge.play %*
 exit /b %ERRORLEVEL%
 
-:use_uv
-uv run --project "%~dp0." python -X utf8 -m sts_bridge.play %*
-exit /b %ERRORLEVEL%
+:no_runtime
+echo [Apotheosis] Bundled Python runtime not found: %PY%
+echo Copy the whole project folder, including the runtime folder.
+exit /b 1

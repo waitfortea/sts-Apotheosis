@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             *(["--act1"] if args.act1 else []),
             *(["--act3-only"] if args.act3_only else []),
             *(["--hud"] if args.hud else ["--no-hud"]),
-            "--w-model", args.w_model, "--no-advisor", "--predict-auto",  # (the prediction as ever: a batch's check)
+            "--w-model", args.w_model, "--autoplay", "--no-advisor", "--predict-auto",  # (a batch plays on its own)
             *([] if args.take_free_kills else ["--no-take-free-kills"]),
             *([] if args.open_portal else ["--no-open-portal"]),
             *search_args,

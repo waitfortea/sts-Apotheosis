@@ -1,6 +1,7 @@
 package selfsts.bridge;
 
 import basemod.BaseMod;
+import basemod.interfaces.PreUpdateSubscriber;
 import basemod.interfaces.RenderSubscriber;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
@@ -22,6 +23,7 @@ import com.megacrit.cardcrawl.events.AbstractImageEvent;
 import com.megacrit.cardcrawl.helpers.FontHelper;
 import com.megacrit.cardcrawl.helpers.Hitbox;
 import com.megacrit.cardcrawl.helpers.ImageMaster;
+import com.megacrit.cardcrawl.helpers.input.InputHelper;
 import com.megacrit.cardcrawl.monsters.AbstractMonster;
 import com.megacrit.cardcrawl.rooms.AbstractRoom;
 import java.net.DatagramPacket;
@@ -38,10 +40,10 @@ import java.util.List;
  * size): the agent's stats in a small panel on the right of the game window, below the top bar, as
  * the bridge's agent sends them (python/sts_bridge/hud.py).
  *
- * <p><b>Render-only.</b> A BaseMod {@link RenderSubscriber} draws the panel after the dungeon and
+ * <p><b>Render-only apart from the advisor's mode button (version 26).</b> A BaseMod {@link RenderSubscriber} draws the panel after the dungeon and
  * before the tips: it reads {@code Settings}, the fonts and, in combat, the monsters' intent hitboxes
- * (to step out of their way), and writes nothing of the game's; it draws no random number and handles
- * no input. The channel is a daemon thread receiving UDP datagrams on 127.0.0.1 at the port of the
+ * (to step out of their way), and writes nothing of the game's; it draws no random number. Its only input is the
+ * mode button (below). The channel is a daemon thread receiving UDP datagrams on 127.0.0.1 at the port of the
  * JVM's system property {@code selfsts.hud.port} (no property, no thread and no panel: the bridge
  * plays as before). It keeps only the latest well-formed payload; a malformed datagram is counted
  * and dropped. The panel greys after {@link #STALE_NANOS} without a datagram (the agent sends one
@@ -70,7 +72,9 @@ import java.util.List;
  * network's suggestion) goes below the win-probability panel, and its marks on the game's UI are drawn from this
  * render hook with the panel's fonts. Its {@code log} (version 14; {@link LogPanel}), the run's last rooms, is a panel
  * of its own at the top left. Its {@code deck} (version 15; {@link DeckPanel}) turns on the deck panel: the player's
- * cards by name, read from the game's piles here ({@link #renderDeck}).
+ * cards by name, read from the game's piles here ({@link #renderDeck}). Version 26 makes the title's first segment
+ * ({@code You play} / {@code Autoplay}) a mouse button: {@link #receivePreUpdate} toggles {@link Advisor#autoplay}
+ * and consumes that click and release before the game's own controls see them. P still toggles from the key.
  *
  * <p><b>Where the panels stand since version 15</b> (the user, 2026-11-19: the right column is the deck panel's). The
  * left column, from below the relic row: the log panel, the win-probability panel under it, the advisor's panel under
@@ -79,7 +83,7 @@ import java.util.List;
  * deck panel as a band takes the room between the log panel and the window's right edge (or the HUD's panel).
  */
 @SpireInitializer
-public class HudOverlay implements RenderSubscriber {
+public class HudOverlay implements RenderSubscriber, PreUpdateSubscriber {
   public static final String PORT_PROPERTY = "selfsts.hud.port";
   static final long STALE_NANOS = 4_000_000_000L;
   static final long HIDE_NANOS = 30_000_000_000L;
@@ -98,6 +102,8 @@ public class HudOverlay implements RenderSubscriber {
   static final class Line {
     final List<String> texts = new ArrayList<>();
     final List<String> colors = new ArrayList<>();
+    /** The advisor's title: its first segment is the Your play / Autoplay mouse button (version 26). */
+    boolean modeButton;
   }
 
   private static volatile List<Line> latest;
@@ -125,6 +131,14 @@ public class HudOverlay implements RenderSubscriber {
   private final Color scratch = new Color();
   private final Color before = new Color();
   private final IdentityHashMap<BitmapFont, Boolean> dotOk = new IdentityHashMap<>();
+  /**
+   * The mode button as the last render laid it out (version 26). BaseMod's pre-update hook tests a click against
+   * these bounds before the game's own screens handle the mouse; both hooks run on the game thread.
+   */
+  private boolean modeButtonShown;
+  private float modeButtonX, modeButtonY, modeButtonW, modeButtonH;
+  /** The mouse went down on the mode button: its release is ours to take too, so no game control sees it. */
+  private boolean modeClickSwallow;
 
   /**
    * {@code t} as {@code font} can draw it: the separator replaced when the font has no glyph for it
@@ -146,6 +160,7 @@ public class HudOverlay implements RenderSubscriber {
 
   /** ModTheSpire's entry: the listener and the render hook, when the bridge asked for a HUD. */
   public static void initialize() {
+    HistoryRoute.initialize();  // (its own render hook: no HUD port needed)
     String p = System.getProperty(PORT_PROPERTY);
     if (p == null || p.trim().isEmpty()) {
       return;
@@ -340,6 +355,7 @@ public class HudOverlay implements RenderSubscriber {
    */
   @Override
   public void receiveRender(SpriteBatch sb) {
+    modeButtonShown = false;
     if (broken) {
       return;
     }
@@ -365,6 +381,40 @@ public class HudOverlay implements RenderSubscriber {
         head.setScale(headX, headY);
         body.setScale(bodyX, bodyY);
       }
+    }
+  }
+
+  /**
+   * The mode button's mouse click (version 26). BaseMod calls this straight after InputHelper has read this frame's
+   * mouse and before the game's screens update. Toggling here and clearing {@code justClickedLeft} gives the whole
+   * click to the overlay instead of also taking the card, button, map node or reward under it; the release is
+   * swallowed as well. The P key still toggles in {@link Advisor#receivePostUpdate}.
+   */
+  @Override
+  public void receivePreUpdate() {
+    try {
+      if (modeClickSwallow) {
+        if (InputHelper.justReleasedClickLeft) {
+          InputHelper.justReleasedClickLeft = false;
+        }
+        if (!InputHelper.isMouseDown) {
+          modeClickSwallow = false;
+        }
+      }
+      if (!modeButtonShown || modeClickSwallow || !InputHelper.justClickedLeft) {
+        return;
+      }
+      float mx = InputHelper.mX;
+      float my = InputHelper.mY;
+      if (mx < modeButtonX || mx > modeButtonX + modeButtonW || my < modeButtonY || my > modeButtonY + modeButtonH) {
+        return;
+      }
+      Advisor.toggleAutoplay();
+      InputHelper.justClickedLeft = false;
+      modeClickSwallow = true;
+    } catch (Throwable e) {
+      modeClickSwallow = false;
+      // (a click on the overlay must never stop the game's own update; the render guard reports its own failures)
     }
   }
 
@@ -686,14 +736,53 @@ public class HudOverlay implements RenderSubscriber {
       float tx = x + padX;
       for (int j = 0; j < l.texts.size(); j++) {
         String t = drawable(font, l.texts.get(j));
-        scratch.set(stale ? DIM : color(l.colors.get(j)));
+        Color col = color(l.colors.get(j));
+        float tw = FontHelper.getWidth(font, t, 1.0F);
+        if (i == 0 && j == 0 && l.modeButton) {
+          drawModeButton(sb, font, tx, ty, tw, col);
+        }
+        scratch.set(stale ? DIM : col);
         scratch.a = stale ? 0.7F : 1.0F;
         FontHelper.renderFontLeftTopAligned(sb, font, t, tx, ty, scratch);
-        tx += FontHelper.getWidth(font, t, 1.0F);
+        tx += tw;
       }
       ty -= i == 0 ? titleH : lineH;
     }
     return y;
+  }
+
+  /**
+   * The Your play / Autoplay button around the first title segment: a dark face, an accent border in the title's
+   * colour, and a lighter face while the pointer is over it. Its bounds are kept for {@link #receivePreUpdate}.
+   */
+  private void drawModeButton(SpriteBatch sb, BitmapFont font, float textX, float textTop, float textW, Color accent) {
+    float s = Settings.scale;
+    float k = s * FONT_SCALE;
+    float padX = 12.0F * k;
+    float padY = 5.0F * k;
+    float cap = font.getCapHeight();
+    float w = textW + 2.0F * padX;
+    float h = cap + 2.0F * padY;
+    float x = textX - padX;
+    float y = textTop - cap - padY;
+    modeButtonShown = true;
+    modeButtonX = x;
+    modeButtonY = y;
+    modeButtonW = w;
+    modeButtonH = h;
+    boolean hover = InputHelper.mX >= x && InputHelper.mX <= x + w && InputHelper.mY >= y && InputHelper.mY <= y + h;
+    Texture px = ImageMaster.WHITE_SQUARE_IMG;
+    sb.setColor(0.0F, 0.0F, 0.0F, 0.45F);
+    sb.draw(px, x + 2.0F * s, y - 2.0F * s, w, h);
+    sb.setColor(accent.r, accent.g, accent.b, hover ? 1.0F : 0.72F);
+    sb.draw(px, x, y, w, h);
+    float border = Math.max(1.0F, 2.0F * s);
+    sb.setColor(0.055F, 0.07F, 0.09F, hover ? 0.9F : 0.78F);
+    sb.draw(px, x + border, y + border, w - 2.0F * border, h - 2.0F * border);
+    if (hover) {
+      sb.setColor(accent.r, accent.g, accent.b, 0.18F);
+      sb.draw(px, x + border, y + border, w - 2.0F * border, h - 2.0F * border);
+    }
   }
 
   /**

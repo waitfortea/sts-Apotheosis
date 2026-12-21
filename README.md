@@ -31,17 +31,24 @@ uv run python setup_game.py  # finds your game and the three mods, and writes wh
 ./play --resume              # resume a save at any point!
 ```
 
+### Portable copy on Windows (bundled runtime)
+This copy carries its own Python 3.13 runtime in `runtime\python` (numpy and the engine are included there).
+`play.cmd` and `play-history-seed.cmd` run from that runtime directly; the new computer does not need Python, uv or the old `.venv`. Copy the whole project folder, including `runtime`, `models`, `mod` and `data`.
+
+If `game.json` still names a Slay the Spire install from another computer, the first launch lists the missing paths, tries to find a Steam/GOG install automatically, and asks you to confirm or enter the folder that contains `desktop-1.0.jar`. If the three mod jars are not found in the game's `mods` or Steam Workshop folders, it asks for their folder too. Enter `q` to cancel; a complete answer is saved to `game.json` and later launches do not ask again. The runtime uses the Python packages inside the project only. On a drive without 8.3 short names, keep the project folder path free of spaces (CommunicationMod splits its agent command at spaces).
+
 ## Keyboard Shortcuts
 - `L`: toggle the log panel
 - `C`: toggle the deck panel
-- `P`: **pause the network's autoplay**, and take over. (This is most fun!) The network's choices are highlighted. Push `P` again to go back to network autoplay.
+- `P`: switch between **Your play** (the default) and network autoplay. While you play, the network's choices are highlighted. Push `P` again to hand the run back.
+- You can also click the **You play / Autoplay** button at the top of the advisor panel to switch modes with the mouse.
 - `[`/`]`: slow down/speed up the autoplay speed
 
 ## Other Options
 ```sh
 ./play                       # a random seed
 ./play --seed 1A2B3C         # a seed of your choice (the game's seed string)
-./play --advise              # you play; the network advises (P hands the run to it and back)
+./play --autoplay            # network plays from the start; P hands the run to you (default: you play)
 ./play --resume              # choose a save to resume from
 ./play --window 1600x900     # the window's size (16:9; remembered for the next runs)
 ./play --ascension 0         # another ascension (the network was trained at 20)
@@ -80,7 +87,7 @@ Please file issues if you encounter bugs or setup problems. I will try to help, 
 
 ## What you see
 
-- **The network plays** the whole run: Neow, the map, fights, rewards, shops, events, the three keys, and Act 4.
+- **You play by default** (`Your play`), with the network advising; press `P` to hand the run to the network and back. The network can play the whole run: Neow, the map, fights, rewards, shops, events, the three keys, and Act 4.
 - **The win probability** (top left): a second network estimates at every map screen, and a third at every turn of a
   fight, the chance that the run kills the Heart. It is drawn as a line over the run.
 - **The log panel** (`L` hides it) lists what happened in the last rooms: the cards offered and the one picked, what
@@ -89,7 +96,7 @@ Please file issues if you encounter bugs or setup problems. I will try to help, 
 - **The advisor** (`P`): press P in the game window and the run is yours. The network keeps thinking: its choice is
   marked on the game's own UI (a glow behind the card, a reticle on the target, the map node, the reward) with its
   probability, and alternatives it rates at 10% or more are marked fainter. Press P again to hand the run back.
-  `./play --advise` starts with you playing.
+  `./play` starts with you playing; `--autoplay` lets the network play from the start.
 
 ## What you need
 
@@ -177,7 +184,7 @@ wheels the same way, on GitHub, when a release is published.
 ```sh
 ./play                       # a random seed
 ./play --seed 1A2B3C         # a seed of your choice (the game's seed string)
-./play --advise              # you play; the network advises (P hands the run to it and back)
+./play --autoplay            # network plays from the start; P hands the run to you (default: you play)
 ./play --window 1600x900     # the window's size (16:9; remembered for the next runs)
 ./play --ascension 0         # another ascension (the network was trained at 20)
 ./play --rng-fix             # with the RNG Fix mod (subscribe to it in the Workshop, then run setup_game.py again)

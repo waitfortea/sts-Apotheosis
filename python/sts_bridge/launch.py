@@ -615,10 +615,10 @@ def spaced_message(spaced: str) -> str:
     """What to do about `spaced_path`'s find."""
     if gamedir.windows():
         return (f"CommunicationMod splits the agent's command at spaces, and {spaced} has one with no short (8.3) name to "
-                "use in its place (this drive keeps none: `fsutil 8dot3name query` says so): move the folder (and its "
-                ".venv) to a path without spaces, such as C:\\self-sts")
-    return (f"CommunicationMod splits the agent's command at spaces, and {spaced} has one: move the checkout "
-            "(and its .venv) to a path without spaces")
+                "use in its place (this drive keeps none: `fsutil 8dot3name query` says so): move the project folder to "
+                "a path without spaces")
+    return (f"CommunicationMod splits the agent's command at spaces, and {spaced} has one: move the project folder "
+            "to a path without spaces")
 
 
 def free_udp_port() -> int:
@@ -657,7 +657,8 @@ LAUNCH_CLASS = "selfsts.launch.Launch"
 
 
 def jvm_command(files: gamedir.GameFiles, game: Path, hud_port: int | None, open_portal: bool = False,
-                autoplay: bool = True, rng_fix: bool = False, continue_save: bool = False) -> list[str]:
+                autoplay: bool = True, rng_fix: bool = False, continue_save: bool = False,
+                history_route: str | Path | None = None) -> list[str]:
     """The game's JVM command: the game's own Java by its path, ModTheSpire's jar and the launcher's on the class path,
     and the launcher (`LAUNCH_CLASS`) told where the game's jar and the game folder's ``mods/`` are: it sets
     ModTheSpire's ``Loader.STS_JAR`` and ``Loader.MOD_DIR`` and calls ``Loader.main`` with the arguments after
@@ -666,7 +667,8 @@ def jvm_command(files: gamedir.GameFiles, game: Path, hud_port: int | None, open
     gate open (``open_portal``: the bridge mod's `PortalGatePatch`, version 8), and the run starting with the
     human playing (``autoplay`` off: the bridge mod's `Advisor`, version 13; ``--advise``), and the main menu's
     Continue pressed once (``continue_save``: `CONTINUE_PROPERTY`, the bridge mod's `ContinuePress`, version 23; a
-    resumed run, whose save launch put in the game folder's ``saves/``). Every path by `jvm_path`
+    resumed run, whose save launch put in the game folder's ``saves/``), and the history record whose route is drawn
+    on the map (``history_route``: `HistoryRoute`, version 25; ``-Dselfsts.history.route``). Every path by `jvm_path`
     (ValueError where Windows' Java cannot read one; the paths exist by then: `gamedir.prepare` ran). On Windows also
     ``-Dfile.encoding=UTF-8``: CommunicationMod writes the game's state to the agent in the JVM's default charset
     (``String.getBytes()``), which is UTF-8 on macOS and Linux and the system's code page on Windows, while the agent
@@ -679,6 +681,7 @@ def jvm_command(files: gamedir.GameFiles, game: Path, hud_port: int | None, open
         *(["-Dfile.encoding=UTF-8"] if gamedir.windows() else []),
         f"-Duser.home={jvm_path(game / 'home')}",
         *([f"-Dselfsts.hud.port={hud_port}"] if hud_port else []),
+        *([f"-Dselfsts.history.route={jvm_path(history_route)}"] if history_route else []),
         *(["-Dselfsts.portal=open"] if open_portal else []),
         *([] if autoplay else ["-Dselfsts.autoplay=off"]),
         *([CONTINUE_PROPERTY] if continue_save else []),
@@ -710,6 +713,9 @@ def with_canon_fields(cmd: list[str], path: Path) -> list[str]:
 # The bridge mod's first version that presses the main menu's Continue under ``-Dselfsts.continue=on`` (its
 # ``ContinuePress``): a resumed run (``--resume``, ``--resume-save``) needs it.
 RESUME_MOD_VERSION = 23
+# The bridge mod's first version that draws the route of a history run on the map (``HistoryRoute``, from
+# ``-Dselfsts.history.route``): the run history launcher's ``--history-route``.
+HISTORY_ROUTE_MOD_VERSION = 25
 # The JVM property that has the bridge mod press Continue once at the main menu (a resumed run).
 CONTINUE_PROPERTY = "-Dselfsts.continue=on"
 
@@ -986,6 +992,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--after-fight", action="store_true",
                     help="with --resume: the save after the floor's fight (its reward screen), not the one at its entry")
     ap.add_argument("--name", default="bridge")
+    ap.add_argument("--history-route", type=Path, default=None, metavar="RUN_FILE",
+                    help="draw this Slay the Spire run-history file's route on the game's map (the record must have the "
+                         "run's seed; the .run file's path_taken holds the map-node symbols). Needs the bridge mod's "
+                         "version 25")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--act1", action="store_true",
                       help="play Act 1 only: Neow to the boss relic, or a death (default: the whole run, Neow to the Heart "
@@ -1014,9 +1024,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "either way and stops the run at the first difference")
     ap.add_argument("--pause", type=float, default=0.0,
                     help="seconds to hold card choice screens and potion uses on screen (for watching)")
-    ap.add_argument("--delay", type=float, default=0.0, metavar="SECONDS",
+    ap.add_argument("--delay", type=float, default=1.0, metavar="SECONDS",
                     help="while the network plays, at least this many seconds between its actions (for watching; "
-                         "default 0: as fast as the game takes them). In the game window [ and ] make it slower and "
+                         "default 1: one second between actions; pass 0 to run as fast as the game takes them). "
+                         "In the game window [ and ] make it slower and "
                          "faster (0, 0.25, 0.5, 1, 2 s; the bridge mod's version 22). Your own moves are never delayed; "
                          f"a slowed-down run gets the --advise timeout ({ADVISE_TIMEOUT:.0f} s)")
     ap.add_argument("--window", type=window_spec, default=None, metavar="WxH",
@@ -1108,9 +1119,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "hands the run to you and back; while you play, the network's choice is marked on the game's own "
                          "UI with the policy's probability, and the alternatives it gives 10%% or more fainter (default on; "
                          "--no-advisor: the bridge as before, the key does nothing)")
-    ap.add_argument("--advise", action="store_true",
-                    help="start the run with you playing (the advisor's key, P, gives it to the network); raises the "
-                         f"default --timeout to {ADVISE_TIMEOUT:.0f} s")
+    play_mode = ap.add_mutually_exclusive_group()
+    play_mode.add_argument("--advise", action="store_true", default=True,
+                           help="start the run with you playing (default; the advisor's key, P, gives it to the "
+                                f"network); raises the default --timeout to {ADVISE_TIMEOUT:.0f} s")
+    play_mode.add_argument("--autoplay", dest="advise", action="store_false",
+                           help="let the network play from the start (the old default); P still lets you take over")
     ap.add_argument("--recover", action=argparse.BooleanOptionalAction, default=None,
                     help="the recovery after losing track (sts_bridge.recover; the bridge mod's version 20): the agent asks "
                          "the game for its state and follows on from it. Default: on while you play (with the advisor), "
@@ -1153,7 +1167,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args.stop = "act_end" if args.act1 else "none"
     args.final_act = not args.act3_only
     if args.advise and not args.advisor:
-        ap.error("--advise needs the advisor (not --no-advisor)")
+        ap.error("--no-advisor needs --autoplay: Your play needs the advisor")
     if args.recover_check < 0 or args.recover_adopt_every < 0:
         ap.error("--recover-check and --recover-adopt-every take a count of decisions (0: off)")
     if args.recover_check_polls is not None and args.recover_check_polls < 1:
@@ -1166,6 +1180,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not any(arg in ("-h", "--help") for arg in argv):
+        from . import bootstrap
+
+        if not bootstrap.ensure_game_config():
+            return 2
     args = parse_args(argv)
     if args.rng_fix_recorded:
         print(f"[launch] the RNG Fix mod on: the run resumed played with it (its job.json); {RNG_FIX_OPT_OUT}", flush=True)
@@ -1204,6 +1224,21 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("seed 0 has no seed string; pick another")
     seed_long = seeds.get_long(seed_str)
     final_act = args.final_act
+    history_route = None
+    if args.history_route is not None:
+        # The native record's path_taken is what the bridge mod matches against the live map; it must be the run's own
+        # seed (a route of another seed would point at unrelated nodes).
+        from . import run_history
+
+        path = args.history_route.expanduser()
+        record = run_history.read_run(path) if path.is_file() else None
+        if record is None:
+            print(f"[launch] --history-route {path}: not a readable Ironclad standard run record", flush=True)
+            return 2
+        if record.seed != seed_str:
+            print(f"[launch] --history-route {path}: the record's seed is {record.seed}, the run's is {seed_str}", flush=True)
+            return 2
+        history_route = path.resolve()
     if args.policy == "net":
         from .net import export_character
 
@@ -1279,6 +1314,8 @@ def main(argv: list[str] | None = None) -> int:
         "actions": _actions(args.actions),
         "out": str(out),
     }
+    if history_route is not None:
+        job["history_route"] = str(history_route)  # the map route overlay's record
     if character != "ironclad":
         job["character"] = character  # the class the game starts and the shadow plays; left out for the Ironclad, as before
     if args.stop == "none":
@@ -1373,6 +1410,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     game = files.game_dir
     mod_jar = files.bridge_mod if os.environ.get("SELFSTS_MOD_JAR") else None
+    if history_route is not None:
+        got = gamedir.mod_version(mod_jar or files.bridge_mod)
+        if got is None or got < HISTORY_ROUTE_MOD_VERSION:
+            print(f"[launch] the history route needs the bridge mod's version {HISTORY_ROUTE_MOD_VERSION} "
+                  f"({'unknown' if got is None else 'this jar is ' + str(got)}): the game plays on without the overlay "
+                  "(rebuild it with java/bridge-mod/build.sh)", flush=True)
     if resume is not None:
         # The jar the game will load (`gamedir.prepare` copies it in): a version older than 23 never presses Continue,
         # and the run would wait at the main menu.
@@ -1415,7 +1458,8 @@ def main(argv: list[str] | None = None) -> int:
     env = agent_env(game, root, args.rng_fix)
     try:
         cmd = jvm_command(files, game, port, args.open_portal, autoplay=not args.advise, rng_fix=args.rng_fix,
-                          **({"continue_save": True} if resume is not None else {}))
+                          **({"continue_save": True} if resume is not None else {}),
+                          history_route=history_route)
         if canon:
             cmd = with_canon_fields(cmd, out / CANON_FIELDS)
     except ValueError as e:
@@ -1433,6 +1477,7 @@ def main(argv: list[str] | None = None) -> int:
           f"{resumed_line(job['resume']) if resume is not None else ''}"
           f"{f', network {Path(model).name}' if args.policy == 'net' else ''}"
           f"{f', HUD on port {hud_port}' if hud_port else ''}"
+          f"{f', history route from {history_route.name}' if history_route is not None else ''}"
           f"{f', win probability from {Path(w_model).name} at each map screen' if w_model else ''}"
           f"{f' ({DEFAULT_W_NOTE})' if w_shown_default and DEFAULT_W_NOTE else ''}"
           f"{f' and from {Path(v_model).name} at each turn of a fight' if v_model else ''}"

@@ -60,6 +60,12 @@
 #   it by clicking the button, as the game's own click does. CommunicationMod 1.2.1 as released (GitHub, the Workshop:
 #   what players install) never offers a cancel there; a build from its later source (ext-tools' own) does, under the
 #   same version number. Prefixes on ChoiceScreenUtils' three public cancel methods; AnchorCheck checks they exist.
+# - HistoryRoute (version 25, 2026-12-17): the selected historical run's map route drawn in orange over the current
+#   act's map (the .run record named by -Dselfsts.history.route; the render-only hook does not need the HUD port).
+#   The run history launcher passes --history-route; launch.py passes the path to the JVM.
+# - Version 26 (2026-12-20): the advisor panel's You play / Autoplay title is a mouse button. HudOverlay's pre-update
+#   hook toggles Advisor.autoplay on a click inside it and consumes that click (and its release) before the game's
+#   controls update, so the card, button or map node under it is not also taken. The P key is unchanged.
 # - The launcher (2026-12-02): `selfsts.launch.Launch` (src/selfsts/launch), in a jar of its own, SelfStsLaunch.jar
 #   (installed as ext-tools/lib/SelfStsLaunch.jar): it points ModTheSpire at the game's jar and the mods' folder where
 #   they are and calls its Loader, so the bridge links nothing (python/sts_bridge/launch.py jvm_command). Not a mod and
@@ -86,9 +92,10 @@ if [ -z "${1:-}" ] && [ -f "$root/game.json" ]; then
   {
     read -r sts_jar; read -r mts_jar; read -r basemod_jar; read -r commod_jar; read -r mod_install; read -r launch_install
   } < <(cd "$root" && PYTHONPATH="$root/python" python3 -c '
+import sys; sys.stdout.reconfigure(newline="\n")
 from sts_bridge import gamedir
 f = gamedir.read_game_json(gamedir.repo_root() / gamedir.GAME_JSON)
-print(*(str(p) for p in (f.game_jar, f.modthespire, f.basemod, f.communicationmod, f.bridge_mod, f.launcher)), sep="\n")')
+print(*(p.as_posix() for p in (f.game_jar, f.modthespire, f.basemod, f.communicationmod, f.bridge_mod, f.launcher)), sep="\n")')
   work="$root/target/bridge-mod-build"
 else
   if [ -n "${1:-}" ]; then
@@ -104,7 +111,9 @@ else
   mod_install="$ext/_ModTheSpire/mods/SelfStsBridge.jar"; launch_install="$ext/lib/SelfStsLaunch.jar"
   work="$ext/bridge-mod-build"
 fi
-cp="$sts_jar:$mts_jar:$commod_jar:$basemod_jar"
+sep=:
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sep=';' ;; esac
+cp="$sts_jar$sep$mts_jar$sep$commod_jar$sep$basemod_jar"
 for f in "$sts_jar" "$mts_jar" "$commod_jar" "$basemod_jar"; do
   [ -f "$f" ] || { echo "missing $f (find your game and the mods first: uv run python setup_game.py; README.md)" >&2; exit 2; }
 done
@@ -115,8 +124,8 @@ if [ -n "${SELFSTS_MOD_OUT:-}" ]; then jar="$out/SelfStsBridge.jar"; launch_jar=
 rm -rf "$out" && mkdir -p "$out/classes" "$out/launch" "$out/check"
 # The launcher: its own jar (ModTheSpire's class loader asks the class path first; a mod's classes must not be on it).
 javac --release 8 -nowarn -cp "$mts_jar" -d "$out/launch" "$here"/src/selfsts/launch/*.java
-javac -nowarn -cp "$mts_jar:$out/launch" -d "$out/check" "$here/check/LaunchCheck.java"
-(cd "$out" && java -cp "$mts_jar:$out/launch:$out/check" LaunchCheck)
+javac -nowarn -cp "$mts_jar$sep$out/launch" -d "$out/check" "$here/check/LaunchCheck.java"
+(cd "$out" && java -cp "$mts_jar$sep$out/launch$sep$out/check" LaunchCheck)
 mkdir -p "$(dirname "$launch_jar")"
 (cd "$out/launch" && jar cf "$out/SelfStsLaunch.jar.tmp" . && mv "$out/SelfStsLaunch.jar.tmp" "$launch_jar")
 echo "installed $launch_jar"
@@ -124,13 +133,13 @@ echo "installed $launch_jar"
 # (Every source of the tree, as the oracle's build collects them, read as UTF-8: the sources hold "§".)
 find "$root/java/canon/src" -name '*.java' | sort > "$out/canon-sources.txt"
 javac --release 8 -encoding UTF-8 -nowarn -cp "$sts_jar" -d "$out/classes" @"$out/canon-sources.txt"
-javac --release 8 -nowarn -cp "$cp:$out/classes" -d "$out/classes" "$here"/src/selfsts/bridge/*.java
+javac --release 8 -nowarn -cp "$cp$sep$out/classes" -d "$out/classes" "$here"/src/selfsts/bridge/*.java
 # The facing patch's anchors against this CommunicationMod.jar (as ModTheSpire would run them).
-javac -nowarn -cp "$cp:$out/classes" -d "$out/check" "$here/check/AnchorCheck.java"
-java -cp "$cp:$out/classes:$out/check" AnchorCheck "$sts_jar" "$out/classes" "$commod_jar"
+javac -nowarn -cp "$cp$sep$out/classes" -d "$out/check" "$here/check/AnchorCheck.java"
+java -cp "$cp$sep$out/classes$sep$out/check" AnchorCheck "$sts_jar" "$out/classes" "$commod_jar"
 # The HUD overlay's channel (its listener and parser; the drawing needs the game).
-javac -nowarn -cp "$cp:$out/classes" -d "$out/check" "$here/check/HudCheck.java" "$here/check/DeckCheck.java"
-java -cp "$cp:$out/classes:$out/check" HudCheck
+javac -nowarn -cp "$cp$sep$out/classes" -d "$out/check" "$here/check/HudCheck.java" "$here/check/DeckCheck.java"
+java -cp "$cp$sep$out/classes$sep$out/check" HudCheck
 cp "$here/ModTheSpire.json" "$out/classes/"
 # The mod's version where the launcher reads it (python/sts_bridge/gamedir.py mod_version; a resumed run needs 23).
 version="$(sed -n 's/^  public static final int VERSION = \([0-9][0-9]*\);$/\1/p' "$here/src/selfsts/bridge/RngStatePatch.java")"

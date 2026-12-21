@@ -7,6 +7,7 @@
 /game.json
 /bridge-game/
 /runs/
+/sendToDevs/
 __pycache__/
 *.pyc
 # The engine's builds from source (README.md, "Building from source").
