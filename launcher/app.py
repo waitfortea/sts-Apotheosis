@@ -1437,6 +1437,12 @@ class AdvancedPage(BasePage):
         self.pause_spin.setMinimumWidth(150)
         self.fps_edit = make_line("留空 = 项目默认（60）", 200)
         self.behavior_card.add_row("顾问与 P 键接管（--advisor）", "默认开启。关闭后无顾问、不能 Your play；需配合 Autoplay。", self.advisor_switch)
+        self.skip_controller_switch = make_switch()
+        self.behavior_card.add_row(
+            "跳过手柄 DirectInput 初始化（兼容补丁）",
+            "如果 Windows 的 DirectInput 初始化失败，会在游戏窗口激活时闪退。开启后桥接模组在启动阶段把 CInputHelper 标记为已初始化，跳过手柄初始化；键盘、鼠标和其他输入不受影响。需要游戏手柄时请关闭。",
+            self.skip_controller_switch,
+        )
         self.behavior_card.add_row("结束后输出战报（--summary）", "终端与 summary.txt 的整局统计表；默认开启。", self.summary_switch)
         self.behavior_card.add_row("结束后保持游戏打开（--keep-open）", "默认关闭：Agent 写出结果后自动关闭游戏。", self.keep_open_switch)
         self.behavior_card.add_row(
@@ -1499,6 +1505,7 @@ class AdvancedPage(BasePage):
         self.bind_switch("hud", self.hud_switch)
         self.bind_int("hud_procs", self.hud_procs_spin)
         self.bind_switch("advisor", self.advisor_switch)
+        self.bind_switch("skip_controller_input", self.skip_controller_switch)
         self.bind_switch("summary", self.summary_switch)
         self.bind_switch("keep_open", self.keep_open_switch)
         self.bind_switch("verbose_game_log", self.verbose_switch)

@@ -160,6 +160,7 @@ public class HudOverlay implements RenderSubscriber, PreUpdateSubscriber {
 
   /** ModTheSpire's entry: the listener and the render hook, when the bridge asked for a HUD. */
   public static void initialize() {
+    ControllerBypass.installIfRequested();  // optional Windows DirectInput-crash workaround
     HistoryRoute.initialize();  // (its own render hook: no HUD port needed)
     String p = System.getProperty(PORT_PROPERTY);
     if (p == null || p.trim().isEmpty()) {

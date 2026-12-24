@@ -103,7 +103,7 @@ public class RngStatePatch {
    * {@code You play} / {@code Autoplay} title is a mouse button ({@link HudOverlay#receivePreUpdate}: toggles
    * {@link Advisor#autoplay} and consumes the click before the game's controls see it; 2026-12-20).
    */
-  public static final int VERSION = 26;
+ public static final int VERSION = 27;
 
   public static java.util.HashMap<String, Object> Postfix(java.util.HashMap<String, Object> __result) {
     // The recovery's side value shop_seen: the shop screen is looked for at every message built, as at every

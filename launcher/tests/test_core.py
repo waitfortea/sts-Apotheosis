@@ -247,6 +247,12 @@ class BuilderTests(unittest.TestCase):
         state["env_game_json"] = str(core.PROJECT_ROOT / "does-not-exist.json")
         self.assertTrue(any("SELFSTS_GAME_JSON" in e for e in core.build_launch(state).errors))
 
+    def test_controller_bypass_is_opt_in(self) -> None:
+        state = core.default_settings()
+        self.assertNotIn("SELFSTS_SKIP_CONTROLLER", core.build_launch(state).env)
+        state["skip_controller_input"] = True
+        self.assertIn("SELFSTS_SKIP_CONTROLLER", core.build_launch(state).env)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,7 @@
 | **搜索与模型** | `--search`（off / combat / all / full / 自定义类型表达式）、`--search-device`、所有 NumPy 搜索调参、Torch 目录/recipe/Torch Python；实时显示 full 搜索缺少的环境 |
 | **历史路线 UI** | `--history-route` 开关与 `.run` 路径；列出最近 50 条铁甲战士标准对局，一键填入其种子、进阶并启用地图路线 |
 | **环境路径** | `game.json` 的 `game_jar`、`java`、`modthespire`、`basemod`、`communicationmod`，可选 `rngfix`、`bridge_mod`、`launcher`、`game_dir`；启动 Agent 的 Python；`SELFSTS_*` 环境变量覆盖 |
-| **高级参数** | `--mode`、`--policy`、`--actions`、`--model`、`--policy-seed`、`--character`、`--seed-long`、`--name`、`--timeout`、`--fps`、`--pause`、`--hud`、`--hud-procs`、`--rng-fix`、`--predict` / `--predict-auto`、`--advisor`、`--recover`、`--refusal-resync`、`--recover-check*`、各种 BooleanOptional 开关等 |
+| **高级参数** | `--mode`、`--policy`、`--actions`、`--model`、`--policy-seed`、`--character`、`--seed-long`、`--name`、`--timeout`、`--fps`、`--pause`、`--hud`、`--hud-procs`、`--rng-fix`、`--predict` / `--predict-auto`、`--advisor`、`--recover`、`--refusal-resync`、`--recover-check*`、各种 BooleanOptional 开关，以及“跳过手柄 DirectInput 初始化（兼容补丁）” |
 | **运行日志** | 完整命令预览（含环境变量）、复制命令、实时 stdout/stderr、文件日志；停止会结束整个游戏进程树 |
 
 启动器覆盖的是 `python -m sts_bridge.launch`（由 `sts_bridge.play` 进入）当前帮助里列出的全部 59 个选项；
@@ -50,6 +50,34 @@
 - **主题**：默认暗色（尖塔夜景）；高级参数 → 界面外观可切换浅色（羊皮纸晨曦）或跟随系统。
 - **关闭保护**：游戏/Agent 运行中不能关闭启动器；先点“停止”（Windows 用 `taskkill /T /F` 结束整棵进程树），或等待 `sts_bridge.play` 退出。
 - **环境变量覆盖**：`SELFSTS_GAME_JSON`、`SELFSTS_GAME_DIR`、`SELFSTS_MOD_JAR`、`SELFSTS_LAUNCH_JAR`、`SELFSTS_LANGUAGE` 都会附加到这次启动的子进程环境，不修改系统环境。
+
+## DirectInput / kotlin.jar 故障与完整性标签
+
+2026-12-24 排查到的两个现象——游戏窗口激活后报
+`Win32InputManager::Win32InputManager >> Not able to init DirectX8 Input!`，
+以及 ModTheSpire 报 `Failed to unpack /kotlin.jar (拒绝访问)`——有同一个原因：
+项目所在的 `D:\文档\program\github` 文件夹被设置了 **Low Mandatory Level**
+（强制完整性标签）。启动器用的 `runtime\python.exe` 继承了 Low，运行后进程只有
+Low 完整性；它启动的游戏 Java 也是 Low，既写不了普通 `%TEMP%\ModTheSpire`，
+也无法成功初始化 DirectInput（直接调用 `DirectInput8Create` 返回 `0x80004005`）。
+
+修复：以管理员运行项目根目录的 **`fix-permissions.cmd`**（会自动请求 UAC），
+它只把项目及其工作区文件夹的完整性标签设为 Medium。也可以手动运行：
+
+```powershell
+icacls "D:\文档\program\github" /setintegritylevel "(OI)(CI)M"
+```
+
+修复后，`icacls runtime\python\python.exe` 应显示 Medium。此时
+`DirectInput8Create` 返回 0，游戏日志恢复 `[CONTROLLER] Utilizing DirectInput`
+和正常的 `%TEMP%\ModTheSpire\kotlin.jar` 解包，不需要修改 Windows 文件或重装游戏。
+
+可选的兼容补丁：高级参数页有“跳过手柄 DirectInput 初始化（兼容补丁）”开关，
+默认关闭。开启时启动器设 `SELFSTS_SKIP_CONTROLLER=1`，`launch.py` 给 JVM 加
+`-Dselfsts.skipcontroller=1`；SelfStsBridge 27 的 `ControllerBypass` 在首帧前把
+`CInputHelper.initializedController` 设为 true，跳过 `Controllers.getControllers()`
+的本地调用。键盘和鼠标不受影响，开启时游戏手柄不可用。它只是保险：
+完整性标签修复后，关闭该开关的普通 DirectInput 路径也已实测成功。
 
 ## Full 搜索说明
 

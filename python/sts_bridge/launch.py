@@ -681,6 +681,9 @@ def jvm_command(files: gamedir.GameFiles, game: Path, hud_port: int | None, open
         *(["-Dfile.encoding=UTF-8"] if gamedir.windows() else []),
         f"-Duser.home={jvm_path(game / 'home')}",
         *([f"-Dselfsts.hud.port={hud_port}"] if hud_port else []),
+        # Optional compatibility workaround selected by the Fluent launcher (SELFSTS_SKIP_CONTROLLER=1):
+        # the bridge's ControllerBypass sets CInputHelper.initializedController before the first active frame.
+        *(["-Dselfsts.skipcontroller=1"] if os.environ.get("SELFSTS_SKIP_CONTROLLER") == "1" else []),
         *([f"-Dselfsts.history.route={jvm_path(history_route)}"] if history_route else []),
         *(["-Dselfsts.portal=open"] if open_portal else []),
         *([] if autoplay else ["-Dselfsts.autoplay=off"]),

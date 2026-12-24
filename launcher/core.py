@@ -101,6 +101,7 @@ def _defaults() -> dict[str, Any]:
         "advisor": True,
         "recover": "auto",               # auto | on | off
         "refusal_resync": "auto",        # auto | on | off
+        "skip_controller_input": False,  # opt-in DirectInput-crash compatibility workaround
         "recover_check": 0,
         "recover_adopt_every": 0,
         "recover_check_polls": "",
@@ -758,6 +759,8 @@ def build_launch(state: dict[str, Any] | None = None,
 
     # ---- environment overrides ----
     env: dict[str, str] = {}
+    if s.get("skip_controller_input"):
+        env["SELFSTS_SKIP_CONTROLLER"] = "1"
     language = txt("language")
     if language:
         env["SELFSTS_LANGUAGE"] = language

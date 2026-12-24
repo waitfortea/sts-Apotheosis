@@ -51,6 +51,12 @@ See [launcher/README.md](launcher/README.md) for the page-by-page guide and scre
 The Fluent widgets are loaded from the project-local `launcher_libs/`; run `setup-launcher.cmd` once
 if that folder is missing.
 
+If the game window activates into `Not able to init DirectX8 Input!` or ModTheSpire logs
+`Failed to unpack /kotlin.jar`, run `fix-permissions.cmd` once as administrator and reopen the
+launcher. It restores the project's Windows integrity label to Medium; the cause and the optional
+controller-bypass switch are described in
+[launcher/README.md](launcher/README.md#directinput--kotlinjar-故障与完整性标签).
+
 ## Keyboard Shortcuts
 - `L`: toggle the log panel
 - `C`: toggle the deck panel
